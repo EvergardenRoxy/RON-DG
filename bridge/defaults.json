@@ -1,0 +1,69 @@
+{
+  "ws_url": "wss://ws.dungeon-lab.cn/",
+  "channel": "AB",
+  "state_file": "%TEMP%\\RON-DG_state.json",
+  "watchdog_sec": 3.0,
+  "max_intensity": 30.0,
+  "send_delta": 1.0,
+  "send_interval_sec": 2.0,
+  "pulse_duration_sec": 30,
+  "keepalive_sec": 25.0,
+  "reconnect_sec": 2.0,
+  "poll_sec": 0.05,
+  "wave_name": "呼吸",
+  "wave_ticks": -1,
+  "menu_width": 1120,
+  "menu_height": 760,
+  "gain_per_hp": 0.4,
+  "hit_pulse": 4.0,
+  "decay_per_sec": 5.0,
+  "estop": true,
+  "friendly_fire": false,
+  "hud_visible": true,
+  "hud_scale": 1.0,
+  "hud_pos": "tr",
+  "hud_anchor": "mr",
+  "hud_dx": 0,
+  "hud_dy": 0,
+  "hud_unlock": false,
+  "hud_opacity": 0.92,
+  "ui_motion": true,
+  "hud_only_in_game": true,
+  "ui_lang": "zh",
+  "ui_theme": "dark",
+  "hotkeys": {
+    "open_menu": "F5",
+    "toggle_hud": "F6",
+    "estop": "F9",
+    "resume": "F10",
+    "wave_next": "F7",
+    "wave_prev": "F8"
+  },
+  "events": {
+    "flash": {
+      "enabled": true,
+      "intensity": 20.0,
+      "wave": "脉冲",
+      "duration": 1.2
+    },
+    "gas": {
+      "enabled": true,
+      "intensity": 15.0,
+      "wave": "呼吸",
+      "duration": 2.0
+    },
+    "reload": {
+      "enabled": true,
+      "intensity": 12.0,
+      "wave": "脉冲",
+      "duration": 0.8,
+      "threshold": 15
+    },
+    "civilian": {
+      "enabled": true,
+      "intensity": 20.0,
+      "wave": "脉冲",
+      "duration": 1.0
+    }
+  }
+}

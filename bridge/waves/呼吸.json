@@ -1,0 +1,14 @@
+{
+  "name": "呼吸",
+  "ticks": -1,
+  "units": [
+    {"pattern_intensity": 20, "frequency": 100},
+    {"pattern_intensity": 35, "frequency": 100},
+    {"pattern_intensity": 55, "frequency": 100},
+    {"pattern_intensity": 80, "frequency": 100},
+    {"pattern_intensity": 100, "frequency": 100},
+    {"pattern_intensity": 80, "frequency": 100},
+    {"pattern_intensity": 55, "frequency": 100},
+    {"pattern_intensity": 35, "frequency": 100}
+  ]
+}

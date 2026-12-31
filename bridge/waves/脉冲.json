@@ -1,0 +1,10 @@
+{
+  "name": "脉冲",
+  "ticks": -1,
+  "units": [
+    {"pattern_intensity": 100, "frequency": 100},
+    {"pattern_intensity": 10, "frequency": 100},
+    {"pattern_intensity": 100, "frequency": 100},
+    {"pattern_intensity": 10, "frequency": 100}
+  ]
+}

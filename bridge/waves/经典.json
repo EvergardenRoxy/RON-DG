@@ -1,0 +1,7 @@
+{
+  "name": "经典",
+  "ticks": -1,
+  "units": [
+    {"pattern_intensity": 100, "frequency": 100}
+  ]
+}

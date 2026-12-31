@@ -1,0 +1,10 @@
+{
+  "name": "冲击",
+  "ticks": -1,
+  "units": [
+    {"pattern_intensity": 100, "frequency": 100},
+    {"pattern_intensity": 100, "frequency": 80},
+    {"pattern_intensity": 0, "frequency": 100},
+    {"pattern_intensity": 0, "frequency": 100}
+  ]
+}
