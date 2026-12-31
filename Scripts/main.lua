@@ -35,7 +35,7 @@ local function loadConfig()
     local tmp = os.getenv("TEMP") or "C:\\Windows\\Temp"
     return {
         POLL_MS = 100, GAIN_PER_HP = 0.40, HIT_PULSE = 4.0,
-        DECAY_PER_SEC = 5.0, MAX_INTENSITY = 30, MIN_DELTA_HP = 1.0,
+        DECAY_PER_SEC = 5.0, MAX_INTENSITY = 73, MIN_DELTA_HP = 1.0,
         OPEN_MENU_KEY_NAME = "F5", TOGGLE_HUD_KEY_NAME = "F6",
         ESTOP_KEY_NAME = "F9", RESUME_KEY_NAME = "F10",
         WAVE_NEXT_KEY_NAME = "F7", WAVE_PREV_KEY_NAME = "F8",
@@ -886,7 +886,7 @@ local function sample(pawn, dt)
     local gain = modCfg.gain_per_hp or Config.GAIN_PER_HP or 0.4
     local pulse = modCfg.hit_pulse or Config.HIT_PULSE or 4.0
     local decay = modCfg.decay_per_sec or Config.DECAY_PER_SEC or 5.0
-    local maxInt = modCfg.max_intensity or Config.MAX_INTENSITY or 30
+    local maxInt = modCfg.max_intensity or Config.MAX_INTENSITY
 
     if not estop and hp > 0 then
         if modCfg.friendly_fire == 1 and friendly > 0 and friendly >= minDelta then

@@ -1,6 +1,6 @@
 # RON-DG · v27.3
 
-[中文](#zh) · [English](#en) · [0BSD](LICENSE)
+[中文](#zh) · [English](#en) · [GPL-3.0-only](LICENSE)
 
 <a id="zh"></a>
 ## 中文
@@ -36,13 +36,13 @@ RON-DG 是非官方的《Ready or Not》与 DG-LAB 郊狼联动模组。游戏�
 - **界面**：顶栏保存中英文和深浅主题。菜单打开时侧边预览 HUD，关闭后恢复位置与显隐。可原位预览九宫格锚点、偏移、缩放及透明度；改键后以当前绑定为准。
 - **事件与映射**：闪光、瓦斯、换弹、击杀平民可分别设置开关、波形、大小及持续时间。换弹按换弹前余弹是否达到阈值判断。掉血按满血 100 折算，再应用增益、受击脉冲、衰减和总上限。误伤队友单独统计，默认不增加强度；开启后每个采样周期的误伤合计一次脉冲。
 - **编辑与统计**：选择波形柱调节强度、频率，改名另存，同名覆盖。趋势和排行是软件记录，不是硬件测量。重置须在 3 秒内再次确认，误伤统计也会清空。
-- **配置**：[发布默认值](bridge/defaults.json) 为 AB 双通道、上限 30%。本地 `bridge/config.json` 不纳入 Git，旧配置仍可覆盖默认设置，升级后请复核。采样和自动启动见 [Lua 配置](Scripts/config.lua)。
+- **配置**：[发布默认值](bridge/defaults.json) 为 AB 双通道、上限 73%。本地 `bridge/config.json` 不纳入 Git，旧配置仍可覆盖默认设置，升级后请复核。采样和自动启动见 [Lua 配置](Scripts/config.lua)。
 
 ### 工作原理与排查
 
 1. UE4SS 加载 [Lua 入口](Scripts/main.lua)，从本地角色 Tick 约每 100 ms 采样血量、状态与余弹，结合伤害、爆炸和击杀回调。菜单由 [UMG 脚本](Scripts/GameUI.lua) 在游戏内绘制。
 2. Lua 和 [Hub](bridge/ron_dg_hub.py) 通过 `%TEMP%` 下的 `RON-DG_*` 文件交换状态、配置、菜单命令和确认。Hub 管理界面通信、心跳及游戏进程监控。
-3. [桥接线程](bridge/ron_dg_bridge.py) 处理事件和输出限制，经 WebSocket 中继（默认 `wss://ws.dungeon-lab.cn/`）向 App 发送强度与波形，并接收通道回报。游戏状态超时、角色死亡、血量无效、切换角色或会话、任一所选通道上限无效，都会锁定全部输出。条件恢复后仍须再次按 F10。软件不能确认断线后硬件的实际状态。
+3. [桥接线程](bridge/ron_dg_bridge.py) 处理事件和输出限制，经 WebSocket 中继（默认 `wss://ws.dungeon-lab.cn/`）向 App 发送强度与波形，并接收通道回报。已启用时，血量无效、状态超时、角色或会话切换、所选通道上限无效只会暂停输出；条件恢复后自动继续，不补发旧事件。同一角色从存活变为 0 HP 时，目标在上次发送百分比上增加一次受击脉冲（不超过总上限），1 秒内线性衰减至 0，死亡期间不重复。F9 可打断，急停或重新配对后仍需 F10。软件不能确认断线后硬件的实际状态。
 
 菜单不出现时检查 UE4SS 的 `UE4SS.log` 中 `[RON-DG]` 和 `UMG` 记录；后台问题查看 `%TEMP%\RON-DG_hub.log`。如需退出后台，先停止并在设备端确认，再运行 [退出脚本](退出控制台.bat)。请勿公开二维码、会话标识、个人配置或未经脱敏的日志。游戏更新及不同联机角色可能改变回调行为。
 
@@ -52,7 +52,7 @@ RON-DG 是非官方的《Ready or Not》与 DG-LAB 郊狼联动模组。游戏�
 python -B -m unittest discover -s tests
 ```
 
-测试验证软件决策与模拟指令，不验证 UE4SS 兼容性、网络送达或设备端保护。许可见 [0BSD](LICENSE)，不涵盖第三方游戏、框架、商标或 App。
+测试验证软件决策与模拟指令，不验证 UE4SS 兼容性、网络送达或设备端保护。许可见 [GPL-3.0-only](LICENSE)，不涵盖第三方游戏、框架、商标或 App。
 
 ---
 
@@ -81,13 +81,13 @@ RON-DG is an unofficial integration between *Ready or Not* and DG-LAB Coyote. An
 - **Interface:** The top bar saves language and theme. Opening the menu previews the HUD on the side; closing restores its position and visibility. Preview the nine anchors, offsets, scale and opacity in place. Custom bindings override the defaults.
 - **Events and mapping:** Configure flash, gas, reload and civilian kills separately: toggle, waveform, level and duration. Reload checks the rounds left before reloading against a threshold. Health loss is normalized to 100 HP before applying gain, hit pulse, decay and the overall cap. Friendly fire is tracked separately. Its optional contribution is off by default and uses one pulse per sample.
 - **Editor and stats:** Select a bar to edit level and frequency. Rename to save a copy; the same name overwrites the waveform. Trends and rankings are software records, not hardware measurements. Confirm a reset within three seconds to clear stats, including friendly fire.
-- **Configuration:** [Release defaults](bridge/defaults.json) select both channels and a 30% cap. The untracked local `bridge/config.json` can override these settings. Review existing settings after upgrading. See [Lua settings](Scripts/config.lua) for sampling and automatic startup.
+- **Configuration:** [Release defaults](bridge/defaults.json) select both channels and a 73% cap. The untracked local `bridge/config.json` can override these settings. Review existing settings after upgrading. See [Lua settings](Scripts/config.lua) for sampling and automatic startup.
 
 ### Architecture and diagnostics
 
 1. UE4SS loads the [Lua entry point](Scripts/main.lua). Local player ticks sample health, status and ammunition roughly every 100 ms, complemented by damage, explosion and kill callbacks. [UMG](Scripts/GameUI.lua) draws the in-game interface.
 2. Lua and the [Hub](bridge/ron_dg_hub.py) exchange state, settings, commands and acknowledgments using `RON-DG_*` files under `%TEMP%`. The Hub manages UI communication, heartbeat and game process monitoring.
-3. The [bridge thread](bridge/ron_dg_bridge.py) processes events and output limits, sends strength and waveform messages through a WebSocket relay (default `wss://ws.dungeon-lab.cn/`) and receives channel feedback from the app. Stale state, death, invalid health, a player or session change, or an invalid limit on **any** selected channel locks all output. Once conditions are valid again, press F10 to resume. Software cannot confirm hardware state after disconnection.
+3. The [bridge thread](bridge/ron_dg_bridge.py) processes events and output limits, sends strength and waveform messages through a WebSocket relay (default `wss://ws.dungeon-lab.cn/`) and receives channel feedback from the app. While enabled, invalid health, stale data, a player or session change, or missing or invalid selected channel limits pause output temporarily. It resumes automatically when valid, without replaying events. When the same player goes from positive HP to zero, one hit pulse is added to the last sent percentage, capped at the configured maximum, then fades linearly to zero over one second. This does not repeat while dead. F9 interrupts the fade. After F9 or a new pairing, F10 is still required. Software cannot confirm hardware state after disconnection.
 
 For a missing menu, check `[RON-DG]` and `UMG` entries in `UE4SS.log`. For Hub issues, check `%TEMP%\RON-DG_hub.log`. To exit the Hub, stop output, confirm at the device and then run the [exit script](退出控制台.bat). Keep pairing codes, session identifiers, personal settings and unredacted logs private. Game updates and multiplayer roles may affect callbacks.
 
@@ -97,4 +97,4 @@ Run offline regression tests at the repository root without launching the game o
 python -B -m unittest discover -s tests
 ```
 
-Tests check software decisions and simulated messages, not UE4SS compatibility, network delivery or hardware safeguards. The [0BSD license](LICENSE) does not cover third-party games, frameworks, trademarks or apps.
+Tests check software decisions and simulated messages, not UE4SS compatibility, network delivery or hardware safeguards. The [GPL-3.0-only license](LICENSE) does not cover third-party games, frameworks, trademarks or apps.

@@ -748,7 +748,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
 
 
     def disconnect():
-        nonlocal paired, controller_id, app_id, ws, last_target, ev_seen
+        nonlocal paired, controller_id, app_id, ws, last_target, ev_seen, gate
         if ws:
             try:
                 send_zero(clear_pulse=True, channels=['A', 'B'])
@@ -757,7 +757,8 @@ def run_bridge(status=None, stop_event=None, verbose=True):
             finally:
                 ws.close()
         ws = None
-        paired = gate.armed = False
+        paired = False
+        gate = OutputGate()
         controller_id = app_id = ''
         last_target = 0.0
         ev_seen = None
@@ -778,7 +779,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
             note_rx(kind, label, "未启用", now, "未启用")
             return
         try:
-            max_i = float(cfg.get("max_intensity", 30))
+            max_i = float(cfg['max_intensity'])
             inten = max(0.0, min(max_i, float(ev.get("intensity", 0))))
             dur = max(0.2, min(10.0, float(ev.get("duration", 1.0))))
         except (TypeError, ValueError):
@@ -849,7 +850,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
 
             # 即使中继没连上 / 还没配对，也照常把配置（强度上限、波形、事件、热键）下发给游戏侧。
             # 之前只在连上中继后的输出循环里写 mod_config，导致游戏启动后到扫码配对前，
-            # 游戏里一直用启动默认值（例如 max=30%），游戏内里改的数值也「送不到游戏」。
+            # 游戏内修改的数值也需要在配对前同步。
             if now_loop - last_mod_pub >= 0.5:
                 write_mod_config(cfg, status)
                 last_mod_pub = now_loop
@@ -902,7 +903,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                         cid = str(f.get("clientId") or "")
                         # 绑定结果里一个是终端自身 ID，一个是 APP ID；取不是自己的那个
                         app_id = tid if tid != controller_id else cid
-                        gate.armed = False
+                        gate = OutputGate()
                         status['resume_requested'] = False
                         ev_active.clear()
                         paired = True
@@ -921,7 +922,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                         log("bind failed: code=%s (200=ok 209=app disconnected 210=bad clientId "
                             "400=id bound elsewhere 401=target not found 403=bad json)" % code)
                     elif ftype == "break":
-                        gate.armed = False
+                        gate = OutputGate()
                         status.update(estop=True, manual=None, resume_requested=False)
                         paired = False
                         app_id = ""
@@ -980,11 +981,12 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                 if not was_armed and status.get('resume_requested') and cfg['estop'] and config_mtime() != cfg_mtime:
                     # A resume may arrive between config reload and the socket read.
                     continue
-                armed = gate.update(cfg, status, state, valid)
-                if not armed:
+                armed = gate.update(cfg, status, state, valid, time.monotonic())
+                status['death_fade'] = gate.death_target > 0
+                if not gate.alive:
                     ev_seen = None
                     ev_active.clear()
-                    if was_armed:
+                    if was_armed and not armed:
                         send_zero(clear_pulse=True, channels=['A', 'B'])
                         last_target = 0.0
                         wave_dirty = True
@@ -1017,7 +1019,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                     status["hp"] = hp
                     status["hp_max"] = state.get("max")
                     status["game_ts"] = ts
-                    if armed:
+                    if gate.alive:
                         raw = float(state.get("intensity") or 0)
                         game_target = max(0.0, min(raw, float(cfg["max_intensity"])))
                     # 峰值只统计游戏掉血计算出的强度（不含手动测试 / 特殊事件）
@@ -1051,7 +1053,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                             rx_prev_hits, rx_prev_dmg = lh, ld
                         else:
                             rx_prev_hits, rx_prev_dmg = lh, ld
-                        if armed:
+                        if gate.alive:
                             ev_seen = event_counts(state, ev_seen, trigger_event, now)
                     if stale and not was_stale:
                         log("watchdog: no game heartbeat -> zero")
@@ -1089,7 +1091,10 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                 send_interval = float(cfg["send_interval_sec"])
 
                 target, manual_active = select_target(
-                    armed, game_target, status.get('manual'), ev_active, float(cfg['max_intensity']), now)
+                    gate.alive, game_target, status.get('manual'), ev_active, float(cfg['max_intensity']), now)
+                if gate.death_target:
+                    target = min(gate.death_target, cfg['max_intensity'])
+                    strength_dirty = strength_dirty or target != last_target
                 status["manual_active"] = manual_active
 
                 dt = max(0.0, min(0.5, now - last_energy_at))
@@ -1106,7 +1111,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                         strength_dirty = False
                     # 波形：先清队列（切波形/刚配对/换通道/特殊事件切换），稍等后再下发；
                     # 之后按波形自身时长持续追加，保证 APP 波形队列不断粮。
-                    desired_wave = active_wave
+                    desired_wave = wave_playing if gate.death_target else active_wave
                     if ev_active:
                         _top_ev = max(ev_active.values(), key=lambda e: e["until"])
                         desired_wave = _top_ev.get("wave") or active_wave

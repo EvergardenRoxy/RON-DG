@@ -1,7 +1,7 @@
 RON-DG 27.3 · 游戏内版 / In-game guide
 
 每次配对后默认关闭输出。先在 App 内设置各通道上限，确认角色存活、连接和上限回报正常后再按 F10。F9 请求停止，不保证断网时指令可送达；必要时直接在设备端停止。
-死亡、血量无效、游戏状态超时、切换角色或会话、任一所选通道上限无效，都会锁定全部输出。恢复正常后仍须再次按 F10。
+已启用时，血量无效、状态超时、角色或会话切换、所选通道上限无效只会暂停输出；条件恢复后自动继续，不补发旧事件。同一角色从存活变为 0 HP 时，目标在上次发送百分比上增加一次受击脉冲（不超过总上限），1 秒内线性衰减至 0，死亡期间不重复。F9 可打断，急停或重新配对后仍需 F10。
 
 F5 顶栏可切换深浅主题和中文、英文，选择会自动保存。菜单打开时 HUD 在侧边预览，关闭后恢复原来的显隐与位置。界面与按键 → 原位预览可在调节偏移时查看真实位置。
 
@@ -27,7 +27,7 @@ English
 Exit the old Hub, launch the game and enter a playable scene. UE4SS loads Scripts/main.lua; the Python Hub handles the device protocol and UMG draws the interface.
 F5 opens/closes the menu, F6 toggles the HUD, F7/F8 select the next/previous waveform, F9 requests a stop and F10 resumes. Rebound keys take precedence. Closing the menu neither pauses the game nor stops output.
 Set channel limits in the DG-LAB app. Scan the QR code and check the selected channels. Refreshing the code reconnects. Output starts disabled after every pairing. Resume only with a live player, fresh game data and reported channel limits. Hold to test controls real hardware and requires the same conditions. If communication fails, stop at the device.
-Death, invalid health, stale game data, a player or session change, or an invalid limit on any selected channel locks all output. Press F10 again once conditions are valid.
+While enabled, invalid health, stale data, a player or session change, or missing or invalid selected channel limits pause output temporarily. It resumes automatically when valid, without replaying events. When the same player goes from positive HP to zero, one hit pulse is added to the last sent percentage, capped at the configured maximum, then fades linearly to zero over one second. This does not repeat while dead. F9 interrupts the fade. After F9 or a new pairing, F10 is still required.
 Events: configure flash, gas, reload (including remaining ammo threshold) and civilian kills separately. Mapping: adjust gain, hit pulse, decay and cap. Friendly fire is recorded separately as damage normalized to 100 HP. Its optional output is off by default; damage within a sample shares one pulse.
 Waves: select a bar to edit its level and frequency. Rename to save a copy; keeping the name overwrites it. Stats: confirm reset within three seconds to clear the counters, including friendly fire.
 The top bar saves language and theme. The menu previews the HUD at the side; closing restores its previous position and visibility. Use the in-place preview for anchor, offset, opacity and scale adjustments. Keys can be rebound in the same section.

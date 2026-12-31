@@ -19,38 +19,45 @@ def sample_valid(state, now, timeout):
     if not state:
         return False
     hp, ts = state.get('hp'), state.get('ts')
-    return (type(hp) in (int, float) and math.isfinite(hp) and hp > 0
+    return (type(hp) in (int, float) and math.isfinite(hp) and hp >= 0
             and type(ts) in (int, float) and 0 <= now - ts <= timeout
             and math.isfinite(state.get('intensity', 0)))
 
 
 class OutputGate:
     def __init__(self):
+        self.enabled = False
         self.armed = False
         self.player = None
+        self.alive = False
+        self.death_peak = 0.0
+        self.death_end = 0.0
+        self.death_target = 0.0
 
-    def update(self, cfg, status, state, valid):
+    def update(self, cfg, status, state, valid, now):
         """Consume a resume request once. A stop always wins the same tick."""
         resume = status.pop('resume_requested', False)
         stop = status.pop('stop_requested', False)
         player = (state.get('session'), state.get('pawn_epoch')) if state else None
-        reason = ''
-        if not status['paired']:
-            reason = 'Not paired'
-        elif not valid:
-            reason = 'No live player sample'
-        elif self.player is not None and player != self.player:
-            reason = 'Player changed'
-        elif any(not 0 < (status['limit_' + ch.lower()] or 0) <= 200
-                 for ch in active_channels(cfg)):
-            reason = 'Waiting for channel limits'
-        elif stop or cfg['estop'] or state.get('estop'):
-            reason = 'Output off'
+        changed = self.player is not None and player != self.player
+        ready = valid and not changed and all(
+            0 < (status['limit_' + ch.lower()] or 0) <= 200 for ch in active_channels(cfg))
+        if not status['paired'] or stop or cfg['estop'] or (state and state.get('estop')):
+            self.enabled = False
+        elif resume and ready and state['hp'] > 0:
+            self.enabled = True
+        # Only an observed live-to-dead transition starts the one-second fade.
+        if not self.enabled or not ready or state['hp'] > 0:
+            self.death_end = 0.0
+        elif self.alive:
+            self.death_peak = min(cfg['max_intensity'], status['intensity'] + cfg['hit_pulse'])
+            self.death_end = now + 1.0
+        self.death_target = self.death_peak * max(0.0, self.death_end - now)
+        self.alive = self.enabled and ready and state['hp'] > 0
+        self.armed = self.alive or self.death_target > 0
         self.player = player
-        self.armed = not reason and (self.armed or resume)
-        status['estop'] = not self.armed
-        status['stop_reason'] = reason or ('' if self.armed else 'Resume required')
-        if not self.armed:
+        status['estop'] = not self.enabled
+        if not self.alive:
             status.pop('manual', None)
         return self.armed
 

@@ -101,20 +101,35 @@ class BridgeTest(unittest.TestCase):
             self.assertIn('strength-' + channel + '+2+0', messages)
             self.assertIn('clear-' + channel, messages)
 
-    def test_stop_cancels_active_event_and_wave_stream(self):
-        for reason in [dict(state=dict(hp=0)), dict(state=dict(hp=None)),
+    def test_transient_pause_resumes_without_replaying_events(self):
+        for reason in [dict(state=dict(hp=None)),
                        dict(state=dict(session=2)), dict(state=dict(pawn_epoch=2)),
-                       dict(missing=True), dict(age=-1), dict(stop=True, resume=True),
-                       dict(age=4), dict(state=dict(estop=True)),
+                       dict(missing=True), dict(age=-1), dict(age=4),
                        dict(limits=True, values='40+0')]:
             with self.subTest(reason=reason):
-                recovered = dict(limits=True, state=dict(estop=False, hp=100, intensity=15))
+                recovered = dict(limits=True, state=dict(estop=False, hp=100, intensity=10))
                 tx = Replay(ACTIVE + [reason, recovered] + [{}] * 6).run()
                 self.assertIn('strength-1+2+6', tx[2])
                 self.assertIn('strength-2+2+9', tx[2])
                 self.assertIn('pulse-A', tx[1] + tx[2] + tx[3])
                 self.assert_stopped(tx[4])
-                self.assert_quiet(tx[4:])
+                self.assert_quiet([tx[4]])
+                self.assertIn('strength-1+2+4', tx[5])
+
+    def test_death_fades_once_then_respawn_resumes(self):
+        tx = Replay(ACTIVE + [dict(state=dict(hp=0))] + [{}] * 5 +
+                    [dict(state=dict(hp=100, intensity=10))]).run()
+        self.assertIn('strength-1+2+8', tx[4])
+        self.assertIn('strength-1+2+4', tx[5])
+        self.assert_stopped(tx[6])
+        self.assert_quiet(tx[6:10])
+        self.assertIn('strength-1+2+4', tx[10])
+
+    def test_stop_interrupts_death_and_beats_resume(self):
+        tx = Replay(ACTIVE + [dict(state=dict(hp=0)), dict(stop=True, resume=True),
+                              dict(state=dict(hp=100, intensity=20)), {}]).run()
+        self.assert_stopped(tx[5])
+        self.assert_quiet(tx[5:])
 
     def test_pair_requires_explicit_resume(self):
         tx = Replay([PAIR, dict(state=dict(intensity=15)), {}, {}, {}]).run()
@@ -125,16 +140,17 @@ class BridgeTest(unittest.TestCase):
         self.assertIn('strength-1+2+0', tx[12])
         self.assertNotIn('close', sum(tx, []))
 
-    def test_manual_is_capped_and_cancelled_on_death(self):
+    def test_manual_and_death_are_capped(self):
         tx = Replay(ACTIVE + [dict(manual=True), dict(state=dict(hp=0)),
                               dict(state=dict(hp=100), resume=True)]).run()
         self.assertIn('strength-1+2+12', tx[4])
-        self.assert_stopped(tx[5])
-        self.assert_quiet(tx[5:])
+        self.assertIn('strength-1+2+0', tx[6])
+        self.assertFalse(any(m.startswith('strength-1') and m != 'strength-1+2+12' for m in tx[5]))
 
     def test_failed_save_keeps_last_configuration(self):
         with TemporaryDirectory() as folder, patch.object(bridge, 'CONFIG_PATH', str(Path(folder) / 'config.json')):
             self.assertTrue(bridge.load_config()['estop'])
+            self.assertEqual(bridge.load_config()['max_intensity'], 73)
             bridge.save_config({'max_intensity': 10})
             with patch.object(bridge.os, 'replace', side_effect=OSError), self.assertRaises(OSError):
                 bridge.save_config({'max_intensity': 20})

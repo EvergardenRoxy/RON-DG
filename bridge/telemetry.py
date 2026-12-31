@@ -91,6 +91,8 @@ def build_view(state, state_fresh, net_ok, status, cfg, flash_until, flash_dmg, 
         status_text = _lbl("正在停止", en)
     elif any(not 0 < (status.get("limit_" + ch) or 0) <= 200 for ch in channels):
         status_text = _lbl("等待通道上限", en)
+    elif status.get('death_fade') and not estop:
+        status_text = 'Death fade' if en else '死亡衰减'
     elif not state_fresh or not state.get("hp"):
         status_text = _lbl("等待游戏", en)
     elif estop:

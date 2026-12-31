@@ -3,7 +3,7 @@
   "channel": "AB",
   "state_file": "%TEMP%\\RON-DG_state.json",
   "watchdog_sec": 3.0,
-  "max_intensity": 30.0,
+  "max_intensity": 73.0,
   "send_delta": 1.0,
   "send_interval_sec": 2.0,
   "pulse_duration_sec": 30,
