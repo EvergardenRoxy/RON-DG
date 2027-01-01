@@ -1,9 +1,11 @@
-# RON-DG · v27.3
+# RON-DG · v27.3.1
 
 [中文](#zh) · [English](#en) · [GPL-3.0-only](LICENSE)
 
 <a id="zh"></a>
 ## 中文
+
+**v27.3.1 测试候选版**：修复滑块范围变化时的数值漂移，游戏报告暂停时收起面板并释放按住测试，减少文件短暂占用导致的读取失败。联机时 ESC 不一定暂停游戏，可用 F5 关闭面板。两次原生闪退尚未确认解决；如再发生，请在重启前保存当次 UE4SS 日志，记录玩家角色、操作和已加载的 Mod。
 
 RON-DG 是非官方的《Ready or Not》与 DG-LAB 郊狼联动模组。游戏内菜单和 HUD 展示角色状态、联动事件和设备回报；独立的 Python 后台通过 DG-LAB App 控制设备。
 
@@ -52,12 +54,14 @@ RON-DG 是非官方的《Ready or Not》与 DG-LAB 郊狼联动模组。游戏�
 python -B -m unittest discover -s tests
 ```
 
-测试验证软件决策与模拟指令，不验证 UE4SS 兼容性、网络送达或设备端保护。许可见 [GPL-3.0-only](LICENSE)，不涵盖第三方游戏、框架、商标或 App。
+另可用独立 Lua 5.4 运行 `lua tests/test_ui.lua`。测试验证软件决策与模拟指令，不验证 UE4SS 兼容性、网络送达或设备端保护。许可见 [GPL-3.0-only](LICENSE)，不涵盖第三方游戏、框架、商标或 App。
 
 ---
 
 <a id="en"></a>
 ## English
+
+**v27.3.1 test candidate**: Preserves slider values when limits change, closes the panel and releases held tests when the game reports a pause, and retries brief file conflicts. Esc may not pause multiplayer sessions; use F5 to close the panel. Neither native crash is confirmed fixed. If a crash recurs, save the current UE4SS log before restarting and record your role, actions and loaded mods.
 
 RON-DG is an unofficial integration between *Ready or Not* and DG-LAB Coyote. An in-game menu and HUD show player state, events and device feedback. A separate Python Hub communicates with the device through the DG-LAB app.
 
@@ -97,4 +101,4 @@ Run offline regression tests at the repository root without launching the game o
 python -B -m unittest discover -s tests
 ```
 
-Tests check software decisions and simulated messages, not UE4SS compatibility, network delivery or hardware safeguards. The [GPL-3.0-only license](LICENSE) does not cover third-party games, frameworks, trademarks or apps.
+With standalone Lua 5.4, also run `lua tests/test_ui.lua`. Tests check software decisions and simulated messages, not UE4SS compatibility, network delivery or hardware safeguards. The [GPL-3.0-only license](LICENSE) does not cover third-party games, frameworks, trademarks or apps.

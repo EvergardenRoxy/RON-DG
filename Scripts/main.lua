@@ -361,10 +361,16 @@ local function writeState(hp, damage)
         print(TAG .. " cannot write state file: " .. tostring(path))
         return
     end
-    f:write(payload)
-    f:close()
-    os.remove(path)
+    local written = f:write(payload)
+    if not f:close() or not written then
+        print(TAG .. " cannot finish state file: " .. tmp)
+        return
+    end
+    -- 部分 Windows 运行库不能直接覆盖，读取端会短暂重试。
     local renamed = os.rename(tmp, path)
+    if not renamed and os.remove(path) then
+        renamed = os.rename(tmp, path)
+    end
     if not renamed then
         -- 杀软/索引器短暂占用时改名可能失败：退回直接写目标文件，避免状态文件丢失
         local f2 = io.open(path, "w")

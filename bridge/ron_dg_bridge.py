@@ -565,12 +565,18 @@ class WSClient:
 
 
 def read_state(path):
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else None
-    except (OSError, ValueError):
-        return None
+    # Windows may briefly expose a missing or incomplete snapshot during replacement.
+    for attempt in range(2):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else None
+        except (FileNotFoundError, PermissionError, ValueError):
+            if not attempt:
+                time.sleep(0.002)
+        except OSError:
+            break
+    return None
 
 
 def stream_frames(wave, limit_sec=None):
@@ -697,6 +703,7 @@ def run_bridge(status=None, stop_event=None, verbose=True):
     pulse_clear_until = 0.0
     next_pulse_at = 0.0
     last_app_strength = None
+    last_relay_error, relay_logged_at, suppressed = None, 0, 0
     strength_dirty = False    # APP 上限变化后需要按新上限重发当前强度
     channel_dirty = False
     ev_seen = None            # 上次看到的 Lua 事件计数器（计数器增加=触发一次）
@@ -932,7 +939,15 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                                        "device": None, "event": None, "events": []})
                         log("APP disconnected -> safety stop")
                     elif ftype == "error":
-                        log("relay error: " + str(f.get("message")))
+                        message = str(f.get('message'))
+                        stamp = time.monotonic()
+                        if message == last_relay_error and stamp - relay_logged_at < 8:
+                            suppressed += 1
+                        else:
+                            if suppressed:
+                                log(f'previous relay error repeated {suppressed} more times')
+                            log('relay error: ' + message)
+                            last_relay_error, relay_logged_at, suppressed = message, stamp, 0
                     elif ftype == "msg" and paired:
                         m = str(f.get("message") or "")
                         if m.startswith("strength-"):
@@ -949,9 +964,6 @@ def run_bridge(status=None, stop_event=None, verbose=True):
                         pass
 
                 state = read_state(cfg["state_file"])
-                if state is None:
-                    # Lua replaces the snapshot in two steps. Retry without reusing old data.
-                    state = read_state(cfg['state_file'])
                 now = time.time()
                 # 游戏会话检测（Lua 侧每次启动/重载模组写入新的 session）：
                 # 重启游戏后清空「完整输出记录」与输出排行、事件计数，重新开始记录。

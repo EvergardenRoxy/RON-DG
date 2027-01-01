@@ -10,7 +10,12 @@ from qr_gen import make_matrix
 def atomic(path, data):
     tmp = path.with_suffix(path.suffix + '.part')
     tmp.write_bytes(data)
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        # Windows may keep the destination open while Lua reads it.
+        time.sleep(.002)
+        os.replace(tmp, path)
 
 
 def png(rows):
@@ -108,13 +113,26 @@ class GameUI:
             if key=='ui_theme': self.chart=0
         else: raise ValueError('未知操作')
 
+    def _report(self, exc, now):
+        if now-self.last_error>5:
+            self.log('UMG: '+repr(exc))
+            self.last_error=now
+
     def poll(self, state, now):
         try:
             stop = self.path('stop')
             if stop.exists() and stop.read_text().strip()==str(os.getpid()): self.stop.set();return
+        except OSError as exc:
+            self._report(exc, now)
+        try:
             cmd = self.path('cmd')
             if cmd.exists():
-                data = cmd.read_bytes();cmd.unlink()
+                data = cmd.read_bytes()
+                # A locked mailbox must not delay stop. The ack prevents replay.
+                try:
+                    cmd.unlink(missing_ok=True)
+                except PermissionError as exc:
+                    self._report(exc, now)
                 if len(data)<8192:
                     token,seq,stamp,action,key,value = data.decode().rstrip('\r\n').split('\t',5)
                     if token==self.token and self.ack!=seq and abs(now-int(stamp))<3:
@@ -123,10 +141,13 @@ class GameUI:
                             self.apply(action,key,value)
                             self.note='' if action in ('page','manual') else 'updated'
                         except Exception as exc: self.note=str(exc)[:38]
+        except (OSError, ValueError) as exc:
+            self._report(exc, now)
+        try:
             if state: self.last_state=state
             self.snapshot(self.last_state,now)
         except Exception as exc:
-            if now-self.last_error>5: self.log('UMG: '+repr(exc));self.last_error=now
+            self._report(exc, now)
 
     def snapshot(self, state, now):
         cfg=bridge.load_config();st=api.snapshot_status()
@@ -137,6 +158,10 @@ class GameUI:
         out={k:v[k] for k in ('percent_text','fraction','right_top','out_text','status_text','wave_text','rx_text','hp_text','hint_text','ok','estop','hit')}
         note=self.note
         if note=='updated': note='Saved' if cfg['ui_lang']=='en' else '已保存'
+        elif note=='Pair first' and cfg['ui_lang']!='en': note='请先扫码配对'
+        elif note=='Output off':
+            key=cfg['hotkeys']['resume']
+            note=f'Output off: press {key} or Resume' if cfg['ui_lang']=='en' else f'输出已关闭：按 {key} 或点「恢复输出」'
         elif note and cfg['ui_lang']=='en' and not note.isascii(): note='Check your input or key binding'
         out.update(token=self.token,stamp=int(now),ack=self.ack,note=note,paired=st.get('paired',False),ui_theme=cfg['ui_theme'])
         for k in ('hud_visible','hud_anchor','hud_dx','hud_dy','hud_scale','hud_opacity','wave_name','max_intensity','gain_per_hp','hit_pulse','decay_per_sec','channel','ui_motion','ui_lang'):
@@ -157,13 +182,24 @@ class GameUI:
         for k in bridge.ENERGY_KINDS:out['rank_'+k]=round(stats.get('energy',{}).get(k,0),1)
         qr=st.get('qr_text') if not st.get('paired') else ''
         if qr!=self.qr:
-            if qr: atomic(self.path('qr.png'),qr_image(qr))
-            else: self.path('qr.png').unlink(missing_ok=True)
-            self.qr=qr;self.qrid=time.time_ns()
+            try:
+                if qr: atomic(self.path('qr.png'),qr_image(qr))
+                else: self.path('qr.png').unlink(missing_ok=True)
+            except PermissionError as exc:
+                self._report(exc, now)
+                qr=''  # Hide stale QR and retry next poll.
+            else:
+                self.qr=qr;self.qrid=time.time_ns()
         out['qr']=self.qrid if qr else 0
         if self.view=='stats' and now-self.chart>=2:
-            hist=bridge.history_snapshot(900);img,top=graph(hist,cfg['ui_theme']=='dark');atomic(self.path('chart.png'),img);self.chart=now
-            self.chart_info=dict(chart=time.time_ns(),top=round(top),span='%02d:%02d'%divmod(int(hist['span']),60))
+            hist=bridge.history_snapshot(900);img,top=graph(hist,cfg['ui_theme']=='dark')
+            self.chart=now
+            try:
+                atomic(self.path('chart.png'),img)
+            except PermissionError as exc:
+                self._report(exc, now)
+            else:
+                self.chart_info=dict(chart=time.time_ns(),top=round(top),span='%02d:%02d'%divmod(int(hist['span']),60))
         out.update(self.chart_info)
         def encode(v):return str(int(v) if isinstance(v,bool) else v).replace('\t',' ').replace('\r',' ').replace('\n',' ')
         atomic(self.path('tsv'),''.join(k+'\t'+encode(v)+'\n' for k,v in out.items()).encode())

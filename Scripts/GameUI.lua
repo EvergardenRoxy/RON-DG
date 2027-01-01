@@ -29,6 +29,9 @@ local function send(action,key,value)
         -- 急停不等普通命令的回执；已有 cmd 文件由 Hub 消费后再投递。
         inflight=nil
         table.insert(queue,1,cmd)
+    elseif action=='manual' and value==0 then
+        -- Release ahead of settings, but never ahead of an emergency stop.
+        table.insert(queue,queue[1] and queue[1][1]=='stop' and 2 or 1,cmd)
     else
         queue[#queue+1]=cmd
     end
@@ -36,13 +39,16 @@ end
 local function read()
     local f=io.open(base..'tsv','rb')
     if f then
-        local nextState={}
-        for line in f:lines() do
-            local k,v=line:match('^([%w_]+)\t(.*)$')
-            if k then nextState[k]=v end
-        end
+        local data,err=f:read('*a')
         f:close()
-        if nextState.token and nextState.stamp then
+        if err then print('[RON-DG] UI snapshot: '..err) end
+        local nextState={}
+        for line in (data or ''):gmatch('([^\n]*)\n') do
+            local k,v=line:match('^([%w_]+)\t(.*)$')
+            if not k then nextState=nil;break end
+            nextState[k]=v
+        end
+        if data and data:sub(-1)=='\n' and nextState and nextState.token and tonumber(nextState.stamp) and nextState.ui_lang and nextState.qr then
             if nextState.token~=S.token then queue={}; inflight=nil;rebuild=true;preview={} end
             for k,v in pairs(preview) do if tonumber(nextState[k])==v then preview[k]=nil end end
             S=nextState
@@ -52,9 +58,11 @@ local function read()
     if offline then queue={};inflight=nil;hidePending=nil;return end
     if inflight then
         if S.ack==inflight.id then inflight=nil
-        elseif clock()-inflight.at>2 then inflight=nil;queue={}
-        else return end
+        elseif clock()-inflight.at>2 then inflight=nil;queue={} end
     end
+end
+local function dispatch()
+    if offline or inflight or #queue==0 then return end
     local cmd=table.remove(queue,1)
     if not cmd or clock()-cmd[4]>(cmd[1]=='manual' and .24 or 2) then return end
     local id=tostring(os.time())..'_'..tostring(seq);seq=seq+1
@@ -163,13 +171,32 @@ local function button(p,x,y,w,label,fn,style,h,hold)
     rect(p,x,y,w,h,function() return entry.down and '5142CA' or (type(style)=='function' and style() or style) or 'EAE7F9' end,12)
     text(p,x+2,y+(h-22)/2,w-4,27,label,12,function() return (entry.down or style) and white or violet end,1)
 end
+local function limit() return n('max_intensity') end
 local function slider(p,x,y,w,label,get,min,max,step,commit,suffix,localChange)
-    local control=place(p,'Slider',x,y+23,w,32,true);control:SetValue((get()-min)/(max-min))
-    control:SetSliderBarColor(color(dark and night.D9D6F1 or 'D9D6F1'));control:SetSliderHandleColor(color(dark and night[violet] or violet));control:SetStepSize(step/(max-min))
+    local control=place(p,'Slider',x,y+23,w,32,true)
+    control:SetSliderBarColor(color(dark and night.D9D6F1 or 'D9D6F1'));control:SetSliderHandleColor(color(dark and night[violet] or violet))
     local e={value=get(),o=control,commit=commit};table.insert(p.inputs,e)
+    local function resize(hi)
+        -- Keep the absolute level, not the old thumb position.
+        e.hi=hi
+        local span=math.max(step,hi-min)
+        control:SetStepSize(step/span)
+        control:SetValue((math.min(e.value,hi)-min)/span)
+        if type(max)=='function' then control:SetIsEnabled(hi>min) end
+    end
+    local dynamicMax=type(max)=='function'
+    resize(dynamicMax and max() or max)
+    e.value=math.min(e.value,e.hi)
     text(p,x,y,w-65,24,label,11,mut);text(p,x+w-86,y,86,24,function() return string.format('%.4g',e.value)..(suffix or '') end,11,violet,2)
     e.poll=function()
-        local v=math.floor(control:GetValue()*(max-min)/step+.5)*step+min
+        if dynamicMax then
+            local hi=max()
+            if hi~=e.hi then resize(hi) end
+        end
+        local gv=control:GetValue()
+        if type(gv)~='number' then return end
+        local v=math.floor(gv*(e.hi-min)/step+.5)*step+min
+        v=math.max(min,math.min(v,e.hi))
         if math.abs(e.value-v)>step*.1 then
             e.value=v;e.due=clock()+.10;p.dirty=true
             if localChange then localChange(v) end
@@ -212,9 +239,13 @@ function pages.home(p)
     text(p,435,292,504,32,field('rx_text'),13,mut);waveNav(p,435,341,503)
     setting(p,435,408,503,tr('强度上限','Intensity limit'),'max_intensity',0,100,1,'%')
     local test=0
-    slider(p,435,499,310,tr('测试大小','Test level'),function() return test end,0,math.max(1,n('max_intensity')),1,function(v) test=v end,'%')
+    slider(p,435,499,310,tr('测试大小','Test level'),function() return test end,0,limit,1,function() end,'%',function(v) test=v end)
     button(p,760,503,177,tr('按住测试','Hold to test'),function(down) send('manual','',down and test or 0) end,violet,49,true)
-    text(p,435,578,505,34,tr('松开停止测试，输出受强度上限限制。','Release to stop. The output limit applies.'),11,mut)
+    text(p,435,578,505,34,function()
+        if S.paired=='0' then return tr('请先扫码配对','Scan the QR code to pair first') end
+        if S.estop=='1' then return tr('输出已关闭：请先点「恢复输出」或按 ','Output off: click Resume or press ')..S.key_resume end
+        return tr('松开停止测试，输出受强度上限限制。','Release to stop. The output limit applies.')
+    end,11,function() return S.estop=='1' and red or mut end)
 end
 local kinds={'flash','gas','reload','civilian'}
 local function labels() return {flash=tr('闪光弹','Flash'),gas=tr('催泪瓦斯','Gas'),reload=tr('换弹癌','Reload'),civilian=tr('击杀平民','Civilian'),hit=tr('受击','Hit')} end
@@ -224,7 +255,7 @@ function pages.events(p)
         local y=149+(i-1)*99;rect(p,30,y,940,89,white,18);text(p,50,y+29,102,31,names[k],13,ink)
         button(p,149,y+24,75,onoff(k..'_enabled'),function() send('event',k..'.enabled',S[k..'_enabled']=='1' and 0 or 1) end,enabled(k..'_enabled'))
         button(p,242,y+24,150,function() return waveLabel(S[k..'_wave'] or '-')..'  >' end,function() send('event',k..'.wave',cycle(S[k..'_wave'],1)) end)
-        slider(p,420,y+17,240,tr('大小','Level'),function() return n(k..'_intensity') end,0,math.max(n(k..'_intensity'),n('max_intensity'),1),1,function(v) send('event',k..'.intensity',v) end,'%')
+        slider(p,420,y+17,240,tr('大小','Level'),function() return n(k..'_intensity') end,0,limit,1,function(v) send('event',k..'.intensity',v) end,'%')
         slider(p,694,y+17,247,tr('持续','Duration'),function() return n(k..'_duration') end,.2,math.max(5,n(k..'_duration')),.1,function(v) send('event',k..'.duration',v) end,' s')
     end
     rect(p,30,549,940,88,white,18);slider(p,54,565,343,tr('换弹余弹阈值','Remaining rounds'),function() return n('reload_threshold') end,0,60,1,function(v) send('event','reload.threshold',v) end)
@@ -355,19 +386,31 @@ local function flush(p)
     for _,e in ipairs(p.inputs) do if e.due then e.due=nil;e.commit(e.value) end end
     for _,e in ipairs(p.buttons) do if e.hold and e.down then e.fn(false);e.down=false end end
 end
-local function close()
+local function close(paused)
     if menu then flush(menu);remove(menu);menu=nil;send('page','closed') end
     for _,p in pairs(cache) do remove(p) end
     cache={}
-    release();want=false
+    if paused then cursor=nil else release() end
+    want=false
 end
 local function teardown()
     close();remove(hud);hud=nil;pc=nil;previous=nil;images={};classes={};preview={};lastLookup=nil
 end
+local function refreshControls(p)
+    for i,update in ipairs(p.updates) do
+        if update then
+            local ok,err=pcall(update)
+            if not ok then
+                print('[RON-DG] UMG update '..i..': '..tostring(err))
+                p.updates[i]=false
+            end
+        end
+    end
+end
 local function buttons(p,now)
-    for _,e in ipairs(p.inputs) do e.poll() end
+    for _,e in ipairs(p.inputs) do if alive(e.o) then e.poll() end end
     for _,e in ipairs(p.buttons) do
-        local down=e.o:IsPressed()
+        local down=alive(e.o) and e.o:IsPressed()==true
         if down and not e.down then
             if not e.hold then flush(p) end
             e.fn(true);e.next=now+.12
@@ -391,6 +434,11 @@ local function tick()
         if not alive(obj) then teardown();return end
         if pc and (not alive(pc) or pc:GetAddress()~=obj:GetAddress()) then teardown() end
         pc=obj
+    end
+    if (menu or pending or want) and lib('Engine.Default__GameplayStatics'):IsGamePaused(pc) then
+        -- The game's pause screen owns the cursor and input mode.
+        pending=nil
+        close(true)
     end
     if pending then pending=nil;want=not want;if want then switchPage('home') end end
     if hidePending then hidePending=nil;toggle('hud_visible') end
@@ -423,6 +471,10 @@ local function tick()
                 remove(menu);menu=drawMenu(vw,vh);menu.layoutKey=layoutKey;menu.sig=sig;menu.id=page;menu.limit=n('max_intensity')
             end
             if cursor==nil then cursor=pc.bShowMouseCursor==true end
+            menu.focus=true
+        end
+        if menu.focus or not pc.bShowMouseCursor then
+            menu.focus=false
             pc.bShowMouseCursor=true
             lib('UMG.Default__WidgetBlueprintLibrary'):SetInputMode_UIOnlyEx(pc,menu.w,0,false)
         end
@@ -430,9 +482,9 @@ local function tick()
     if S.hud_visible=='1' or want then
         if not hud or not alive(hud.w) or not hud.w:IsInViewport() then remove(hud);hud=drawHud(vw,vh) end
         positionHud(hud,vw,vh)
-        for _,update in ipairs(hud.updates) do update() end
+        refreshControls(hud)
     elseif hud then remove(hud);hud=nil end
-    if menu then for _,update in ipairs(menu.updates) do update() end;menu.dirty=false end
+    if menu then refreshControls(menu);menu.dirty=false end
     rebuild=false
 end
 function UI.toggle() pending=clock()+8 end
@@ -441,19 +493,25 @@ function UI.output(off) send('stop','',off and 1 or 0) end
 function UI.start(root,stop)
     UI.logo=root..'Scripts\\RON.png';UI.stop=stop
     local queued,retry,nextTick=false,0,0
-    LoopAsync(8,function()
+    local function update()
+        tick()
+        dispatch()
+    end
+    local function gameTick()
+        local ok,err=pcall(update)
+        if not ok then
+            print('[RON-DG] UMG: '..tostring(err));pcall(teardown);retry=clock()+3
+        end
+        nextTick=clock()+(menu and .006 or .10);queued=false
+    end
+    local function pump()
         if not queued and (pending or hidePending or clock()>=nextTick) and clock()>=retry then
             queued=true
-            ExecuteInGameThread(function()
-                local ok,err=pcall(tick)
-                if not ok then
-                    print('[RON-DG] UMG: '..tostring(err));pcall(teardown);retry=clock()+3
-                end
-                nextTick=clock()+(menu and .006 or .10);queued=false
-            end)
+            ExecuteInGameThread(gameTick)
         end
         return false
-    end)
+    end
+    LoopAsync(8,pump)
     if type(RegisterLoadMapPreHook)=='function' then pcall(RegisterLoadMapPreHook,function() pcall(teardown) end) end
 end
 return UI

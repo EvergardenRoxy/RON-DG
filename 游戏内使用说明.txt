@@ -1,4 +1,7 @@
-RON-DG 27.3 · 游戏内版 / In-game guide
+RON-DG 27.3.1 · 游戏内版 / In-game guide
+
+游戏报告暂停时面板自动收起；联机时 ESC 未必暂停游戏。按 F5 开关面板，关闭面板不是急停。
+The panel closes when the game reports a pause. Esc may not pause multiplayer. F5 toggles the panel; closing it is not an emergency stop.
 
 每次配对后默认关闭输出。先在 App 内设置各通道上限，确认角色存活、连接和上限回报正常后再按 F10。F9 请求停止，不保证断网时指令可送达；必要时直接在设备端停止。
 已启用时，血量无效、状态超时、角色或会话切换、所选通道上限无效只会暂停输出；条件恢复后自动继续，不补发旧事件。同一角色从存活变为 0 HP 时，目标在上次发送百分比上增加一次受击脉冲（不超过总上限），1 秒内线性衰减至 0，死亡期间不重复。F9 可打断，急停或重新配对后仍需 F10。

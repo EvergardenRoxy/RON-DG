@@ -54,6 +54,8 @@ class Replay:
             self.status['manual'] = dict(value=20, until=self.now() + 2)
         self.state.update(row.get('state', {}))
         frames = []
+        if 'error' in row:
+            frames.append(('error', row['error']))
         if row.get('pair'):
             frames.extend([('bind', 'targetId'), ('bind', '200')])
         if row.get('limits'):
@@ -80,6 +82,7 @@ class Replay:
                                 save_config=lambda *args: None, write_mod_config=lambda *args: None,
                                 HISTORY=dict(t0=0, pts=[], last=-1e9, session=''), LOG_RING=[]))
             bridge.run_bridge(self.status, self, verbose=False)
+            self.logs = [entry['m'] for entry in bridge.LOG_RING]
         return self.messages[:-1]
 
 
@@ -89,6 +92,24 @@ ACTIVE = [PAIR, RESUME, dict(state=dict(ev_gas=1)), {}]
 
 
 class BridgeTest(unittest.TestCase):
+    def test_relay_error_rate_limit(self):
+        replay = Replay([PAIR] + [{'error': 'A'}] * 17 + [{'error': 'B'}])
+        replay.run()
+        self.assertEqual([m for m in replay.logs if 'relay error' in m], [
+            'relay error: A', 'previous relay error repeated 15 more times',
+            'relay error: A', 'relay error: B'])
+
+    def test_snapshot_gap_and_persistent_failure(self):
+        with TemporaryDirectory() as folder, patch.object(bridge.time, 'sleep') as wait:
+            path = Path(folder) / 'state.json'
+            wait.side_effect = lambda _: path.write_text('{"hp":42}')
+            self.assertEqual(bridge.read_state(path), {'hp': 42})
+            wait.assert_called_once()
+            wait.reset_mock(side_effect=True)
+            path.write_text('{')
+            self.assertIsNone(bridge.read_state(path))
+            wait.assert_called_once()
+
     def assert_quiet(self, ticks):
         for messages in ticks:
             for msg in messages:

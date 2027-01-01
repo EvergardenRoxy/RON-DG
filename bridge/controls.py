@@ -209,7 +209,9 @@ def dispatch(path, data, respond):
                 status["resume_requested"] = True
             return respond(200, {"ok": True, "estop": on})
         elif path == "manual":
-            if not status.get("paired") or status.get("estop", True) or status.get("stop_requested"):
+            if not status.get("paired"):
+                raise ValueError("Pair first")
+            if status.get("estop", True) or status.get("stop_requested"):
                 raise ValueError("Output off")
             cfg = bridge.load_config()
             max_i = max(0.0, min(100.0, float(cfg.get("max_intensity", 0) or 0)))
